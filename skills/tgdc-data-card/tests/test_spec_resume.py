@@ -193,6 +193,37 @@ class SettingsChangeTests(unittest.TestCase):
         spec, seen = self.spy_run(tools={'unar': str(tools / 'unar')})
         self.assertEqual(seen, [])
 
+    def test_a_cache_of_an_older_release_forgets_only_the_files_that_are_no_archives_any_more(self):
+        """Before 1.6.0 a Fusion or IFC ZIP had no known format and was opened as an archive by its first bytes. Its cached
+        result goes on the first run of 1.6.0; a real archive and every other file keep theirs, so a report folder of an older
+        release is finished again without reading the whole selection."""
+        folder = self.base / 'older-cache'
+        folder.mkdir()
+        db = sqlite3.connect(str(folder / 'c.sqlite'))
+        db.execute('CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)')
+        db.execute('CREATE TABLE files(id BLOB PRIMARY KEY, root INTEGER, path BLOB, size INTEGER, mtime_ns INTEGER, status TEXT, result TEXT)')
+        db.execute('CREATE TABLE members(file_id BLOB, seq INTEGER, sha BLOB, size INTEGER, body TEXT, PRIMARY KEY(file_id, seq)) WITHOUT ROWID')
+        db.execute("INSERT INTO meta VALUES('engine', ?)", (str(formatspec.ENGINE),))
+        opened = json.dumps({'status': 'ok', 'arch': {'n': 2}})
+        for number, (name, result) in enumerate([('models/tower.ifczip', opened), ('models/pump.F3Z', opened), ('old/2019.zip', opened),
+                                                 ('models/tower.ifc', json.dumps({'status': 'ok'}))]):
+            db.execute('INSERT INTO files VALUES(?,?,?,?,?,?,?)', (bytes([number]), 0, os.fsencode(name), 10, 1, 'ok', result))
+            db.execute('INSERT INTO members VALUES(?,?,?,?,?)', (bytes([number]), 0, b'h', 1, '{}'))
+        db.commit(); db.close()
+        for _ in range(2):                                   # the second opening finds the mark and deletes nothing more
+            descriptor = formatspec.output_directory(folder)
+            try:
+                formatspec.Cache(descriptor, folder / 'c.sqlite').close()
+            finally:
+                os.close(descriptor)
+            db = sqlite3.connect(str(folder / 'c.sqlite'))
+            kept = sorted(os.fsdecode(path) for (path,) in db.execute('SELECT path FROM files'))
+            members = db.execute('SELECT count(*) FROM members').fetchone()[0]
+            mark = db.execute("SELECT value FROM meta WHERE key='formats'").fetchone()
+            db.close()
+            self.assertEqual(kept, ['models/tower.ifc', 'old/2019.zip'])
+            self.assertEqual((members, mark), (2, ('1.6.0',)))
+
     def test_finished_rows_survive_a_change_of_settings(self):
         self.spy_run(limits={'max_archive_bytes': 3000})
         spec, seen = self.spy_run(limits={'max_archive_bytes': 9000})

@@ -46,8 +46,35 @@ class TaxonomyTests(unittest.TestCase):
                     self.assertEqual(T.category_of(name), category)
                     self.assertEqual(T.extension_label(name), name.rsplit('.', 1)[1].lower())
 
+    def test_formats_of_release_1_6_0_have_their_own_label_and_category(self):
+        """Native CAD of the larger systems, BIM, CAM, CAE, electronics design and automation, and what piles up around them."""
+        cases = {
+            T.CAD: ['exploded.ipn', 'pipe.f3z', 'sheet.dft', 'old.model', 'body.CATShape', 'cover.easm', 'fixture.x_t', 'fixture.xmt_txt',
+                    'gear.stpz', 'tower.ifczip', 'villa.pla', 'door.gsm', 'hall.rte', 'bridge.rf6', 'frame.std', 'job.hm', 'wing.bdf',
+                    'part.mechdat', 'body.scdoc', 'cell.rdk', 'board.SchDoc', 'board.PcbDoc', 'board.kicad_pcb', 'amp.kicad_sch',
+                    'board.brd', 'top.gtl', 'holes.drl', 'chip.gds', 'cabinet.elp', 'scan.ply', 'scan.xyz', 'site.lgs', 'title.slddrt',
+                    'block.sldblk', 'plot.plt'],
+            T.OTHER: ['arm.src', 'door.mpr', 'line.zap21', 'line.ap21', 'cell.plcproj', 'panel.mer', 'mill.cnc', 'calc.mcdx'],
+            T.STRUCTURED: ['roads.gpkg', 'city.mxd', 'tender.x83', 'tender.d83', 'bus.dbc', 'ecu.arxml', 'base.t02'],
+            T.SOURCE: ['pick.lsp', 'core.vhdl', 'core.sv', 'blink.ino', 'rule.ilogicvb'],
+            T.PROGRAMS: ['boot.elf', 'fpga.bit', 'image.s19'],
+            T.SYSTEM: ['plan.sv$', 'plan.ac$', 'model.3dmbak', 'model.rhl', 'house.skb'],
+        }
+        for category, names in cases.items():
+            for name in names:
+                with self.subTest(name=name):
+                    self.assertEqual(T.category_of(name), category)
+                    self.assertEqual(T.extension_label(name), name.rsplit('.', 1)[1].lower())
+        self.assertGreater(len(T.CATEGORY_OF_EXTENSION), 2900)
+        for name, label in (('plate.lay.3', 'lay'), ('job.mfg.12', 'mfg'), ('loop.dgm.2', 'dgm')):       # further Creo objects
+            self.assertEqual(T.extension_label(name), label)
+        self.assertLessEqual(T._VERSIONED_FORMATS | T._HDF5_FORMATS, set(T.CATEGORY_OF_EXTENSION))
+        for name in ('notes.lab', 'copy.pwd', 'run.res', 'groups.nst', 'title.frm.3', 'notes.sec.1', 'report.rep.2', 'Report.Ted',
+                     'Report ACME.acmecorp'):                         # left out on purpose
+            self.assertEqual(T.extension_label(name), T.IRREGULAR_EXTENSION)
+
     def test_every_extension_belongs_to_one_category(self):
-        listed = [extension for names in T._EXTENSION_GROUPS.values() for extension in names.split()]
+        listed = [extension for groups in (T._EXTENSION_GROUPS, T._MORE_FORMATS) for names in groups.values() for extension in names.split()]
         twice = sorted({extension for extension in listed if listed.count(extension) > 1})
         self.assertEqual(twice, ['key'])          # a presentation or a key file: its first bytes decide
         for extension in listed:
@@ -110,7 +137,7 @@ class TaxonomyTests(unittest.TestCase):
         self.assertEqual(T.extension_label('x.001'), '(other / irregular extension)')
 
     def test_only_known_formats_are_ever_written_as_extensions(self):
-        for name in ['J.Smith', 'Report ACME.acmecorp', 'john.doe@acme.corp', 'Quarterly.zebracli', 'a.abc', 'x.r01', 'archive.z01']:
+        for name in ['J.Smith', 'Report ACME.acmecorp', 'john.doe@acme.corp', 'Quarterly.zebracli', 'a.qqz', 'x.r01', 'archive.z01']:
             with self.subTest(name=name):
                 self.assertEqual(T.extension_label(name), T.IRREGULAR_EXTENSION)
         for name, label in [('a.DWG', 'dwg'), ('a.p12', 'p12'), ('a.mbox', 'mbox'), ('a.7z', '7z')]:

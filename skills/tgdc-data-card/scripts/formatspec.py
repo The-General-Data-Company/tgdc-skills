@@ -29,7 +29,8 @@ import spec_archives
 import spec_content
 from profiler import (checked_path, open_nofollow, output_directory, prepare_roots, require_supported_platform,
                       verify_output_directory, write_json)
-from spec_taxonomy import ARCHIVE_EXTENSIONS, IMAGE_SHEET_EXTENSIONS, KEYNOTE_SIGNATURE, is_short_label, is_sensitive_path, raw_extension
+from spec_taxonomy import (ARCHIVE_EXTENSIONS, FORMATS_SINCE_1_6_0, IMAGE_SHEET_EXTENSIONS, KEYNOTE_SIGNATURE, is_short_label,
+                           is_sensitive_path, raw_extension)
 
 SCHEMA = 'tgdc-format-spec/1.0'
 ENGINE = 7
@@ -413,6 +414,14 @@ class Cache:
         if stored and stored[0] != str(ENGINE):
             self.db.execute('DELETE FROM files')
             self.db.execute('DELETE FROM members')
+        # A cache of a release before 1.6.0 holds, as archives with members, files that are one file of a known format now
+        # (a Fusion or IFC ZIP, opened then by its first bytes). Only those results go, so the next run reads these files
+        # again and every other file keeps its result.
+        if not self.db.execute("SELECT value FROM meta WHERE key='formats'").fetchone():
+            opened = self.db.execute("SELECT id, path FROM files WHERE instr(result, '\"arch\":') > 0").fetchall()
+            self.db.executemany('DELETE FROM files WHERE id = ?',
+                                [(identifier,) for identifier, path in opened if raw_extension(os.fsdecode(path)) in FORMATS_SINCE_1_6_0])
+            self.db.execute("INSERT OR REPLACE INTO meta VALUES('formats', '1.6.0')")
         self.db.execute('DELETE FROM members WHERE file_id NOT IN (SELECT id FROM files)')       # left by a run that was killed mid-archive
         self.db.execute("INSERT OR REPLACE INTO meta VALUES('engine', ?)", (str(ENGINE),))
         self.pending = 0

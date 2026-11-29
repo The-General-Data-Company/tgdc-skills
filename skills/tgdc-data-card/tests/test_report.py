@@ -92,6 +92,43 @@ class ReportTests(unittest.TestCase):
         self.assertIn('Review this report', first)
         self.assertIn('Formats & coverage', reader.pages[1].extract_text())
 
+    def test_first_page_names_the_thirty_largest_formats_and_counts_the_rest(self):
+        import spec_taxonomy
+        from profiler import PUBLIC_EXTENSIONS
+        names = sorted(PUBLIC_EXTENSIONS)[:40]
+        self.profile['inventory']['by_extension'] = {name: {'files': 40 - index, 'bytes': 10} for index, name in enumerate(names)}
+        self.profile['inventory']['files'] = sum(item['files'] for item in self.profile['inventory']['by_extension'].values())
+        self.profile['inventory']['bytes'] = 10 * len(names)
+        self.profile['metrics']['selected_files']['value'] = self.profile['inventory']['files']
+        self.profile['metrics']['selected_bytes']['value'] = self.profile['inventory']['bytes']
+        reader, text = self.build()
+        first = ' '.join(reader.pages[0].extract_text().split())
+        self.assertIn(f'{names[29].upper()} and 10 smaller formats', first)
+        self.assertNotIn(f'{names[30].upper()},', first)
+        for name in names:                                  # the coverage table still holds a row for every format
+            self.assertIn(name.upper(), text)
+        # the files without a known format are always named and never counted as a format; one format left is "1 smaller format"
+        from report import _format_names
+        rows = {name: {'files': 40 - index, 'bytes': 10} for index, name in enumerate(names[:31])}
+        self.assertTrue(_format_names(rows).endswith(f'{names[29].upper()} and 1 smaller format'))
+        rows['other'] = {'files': 1, 'bytes': 10}
+        self.assertTrue(_format_names(rows).endswith(f'{names[29].upper()}, OTHER and 1 smaller format'))
+        self.assertEqual(_format_names({'dwg': {'files': 1, 'bytes': 1}, 'other': {'files': 9, 'bytes': 1}}), 'DWG, OTHER')
+
+    def test_coverage_table_sums_the_formats_beyond_one_hundred_in_one_row(self):
+        import spec_taxonomy
+        from profiler import PUBLIC_EXTENSIONS
+        names = sorted(PUBLIC_EXTENSIONS & set(spec_taxonomy.CATEGORY_OF_EXTENSION))[:130]
+        self.profile['inventory']['by_extension'] = {name: {'files': 200 - index, 'bytes': 10} for index, name in enumerate(names)}
+        self.profile['inventory']['files'] = sum(item['files'] for item in self.profile['inventory']['by_extension'].values())
+        self.profile['inventory']['bytes'] = 10 * len(names)
+        self.profile['metrics']['selected_files']['value'] = self.profile['inventory']['files']
+        self.profile['metrics']['selected_bytes']['value'] = self.profile['inventory']['bytes']
+        reader, text = self.build()
+        flat = ' '.join(text.split())
+        self.assertIn(f"30 smaller formats {sum(200 - index for index in range(100, 130)):,}", flat)
+        self.assertIn(names[99].upper(), flat)
+
     def test_markup_controls_accents_are_plain_safe_text(self):
         self.answers['dataset_name'] = 'Synthetic: Grüße Łódź'
         self.answers['notes'] = '<b>literal</b> & <img src="/secret">\x01'

@@ -341,7 +341,7 @@ def _overview(profile, answers):
         value = answers.get(key) or answers.get(fallback)
         if value and value.strip(): rows.append((label, _short(value, 135), 'Provider-declared'))
     if inventory['by_extension']:
-        rows.append(('Formats', ', '.join(ext.upper() for ext in sorted(inventory['by_extension'])), 'Measured inventory'))
+        rows.append(('Formats', _format_names(inventory['by_extension']), 'Measured inventory'))
     if languages['denominator']:
         counts = languages['document_counts']
         known = ', '.join(f"{key.upper()} {value}" for key, value in sorted(counts.items()) if key != 'unknown')
@@ -366,13 +366,36 @@ def _overview(profile, answers):
     return story
 
 
+FORMAT_NAMES = 30            # formats named in the Formats line of the first page
+FORMAT_ROWS = 100            # rows of the Formats & coverage table; spec.json lists every format
+
+
+def _largest_formats(by_extension):
+    return sorted(by_extension.items(), key=lambda pair: (-pair[1]['files'], pair[0]))
+
+
+def _format_names(by_extension):
+    """The formats of the inventory by name; beyond FORMAT_NAMES the largest by files, then how many are left. The files
+    without a known format ('other') are always named and never counted as a format."""
+    if len(by_extension) <= FORMAT_NAMES:
+        return ', '.join(ext.upper() for ext in sorted(by_extension))
+    formats = [ext for ext, _ in _largest_formats(by_extension) if ext != 'other']
+    named, left = formats[:FORMAT_NAMES], len(formats) - FORMAT_NAMES
+    names = ', '.join(ext.upper() for ext in named + (['other'] if 'other' in by_extension else []))
+    return names if left <= 0 else f"{names} and {left} smaller format{'' if left == 1 else 's'}"
+
+
 def _coverage(profile):
     inventory, extraction, languages = profile['inventory'], profile['extraction'], profile['languages']
     story = [_heading('Formats & coverage'), _paragraph('Measured / selected inventory', 8, BLUE, 'Mono')]
     if inventory['by_extension']:
         data = [[_label('Format'), _label('Files'), _label('Bytes'), _label('File share')]]
-        for ext, item in sorted(inventory['by_extension'].items(), key=lambda pair: (-pair[1]['files'], pair[0])):
-            data.append([_paragraph(ext.upper(), 9), _paragraph(_number(item['files']), 9), _paragraph(_number(item['bytes']), 9), _paragraph(f"{item['files'] / inventory['files'] * 100:.1f}%", 9)])
+        largest = _largest_formats(inventory['by_extension'])
+        shown, rest = [(ext.upper(), item) for ext, item in largest[:FORMAT_ROWS]], largest[FORMAT_ROWS:]
+        if rest:                                  # the long tail in one row, so that the sums of the table still hold
+            shown.append((f'{len(rest)} smaller formats', {key: sum(item[key] for _, item in rest) for key in ('files', 'bytes')}))
+        for label, item in shown:
+            data.append([_paragraph(label, 9), _paragraph(_number(item['files']), 9), _paragraph(_number(item['bytes']), 9), _paragraph(f"{item['files'] / inventory['files'] * 100:.1f}%", 9)])
         table = Table(data, colWidths=[130, 90, 150, WIDTH - 370], repeatRows=1)
         table.setStyle(TableStyle([('LINEBELOW', (0, 0), (-1, -1), .4, RULE), ('LEFTPADDING', (0, 0), (-1, -1), 0), ('VALIGN', (0, 0), (-1, -1), 'TOP')]))
         story.append(table)
