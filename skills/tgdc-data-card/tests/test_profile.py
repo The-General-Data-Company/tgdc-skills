@@ -182,6 +182,23 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(result['extraction']['status_counts']['symlink'], 1)
         self.assertNotIn('outside', (self.out / 'manifest.private.json').read_text())
 
+    def test_engineering_formats_keep_their_name_in_the_inventory(self):
+        """The first pages name every format the specification names: a native part is no longer 'other'."""
+        for name in ('bracket.ipt', 'frame.IAM', 'housing.SLDPRT', 'pump.prt.12', 'board.kicad_pcb', 'cell.zap17'):
+            (self.root / name).write_bytes(b'synthetic')
+        (self.root / 'report.acmecorp').write_bytes(b'synthetic')
+        result = profile([self.root], self.out)
+        self.assertEqual({kind: item['files'] for kind, item in result['inventory']['by_extension'].items()},
+                         {'ipt': 1, 'iam': 1, 'sldprt': 1, 'prt': 1, 'kicad_pcb': 1, 'zap17': 1, 'other': 1})
+        self.assertNotIn('acmecorp', json.dumps(result))
+
+    def test_credential_formats_stay_unnamed_in_the_inventory(self):
+        for name in ('vault.kdbx', 'site.ovpn', 'server.pem'):
+            (self.root / name).write_bytes(b'synthetic')
+        (self.root / 'plan.dwg').write_bytes(b'synthetic')
+        result = profile([self.root], self.out)
+        self.assertEqual({kind: item['files'] for kind, item in result['inventory']['by_extension'].items()}, {'dwg': 1, 'other': 3})
+
     def test_unknown_extension_cannot_leak_identifier_in_shareable_inventory(self):
         (self.root / 'record.customer123').write_bytes(b'synthetic')
         result = profile([self.root], self.out)

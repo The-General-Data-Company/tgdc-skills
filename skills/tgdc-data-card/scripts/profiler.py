@@ -22,6 +22,7 @@ from extractors import DEFAULT_LIMITS as PARSER_LIMITS, SUPPORTED, empty_result,
 from questions import questions
 import portable
 import spec_language
+from spec_taxonomy import CATEGORY_OF_EXTENSION, CREDENTIAL_EXTENSIONS, raw_extension
 
 DEFAULT_LIMITS = dict(PARSER_LIMITS)
 SAMPLE_READERS = 8           # sampled files read and parsed at the same time
@@ -29,12 +30,9 @@ SAMPLE_READERS = 8           # sampled files read and parsed at the same time
 EXCLUDED_NAMES = {'credentials', 'credential', 'secrets', 'secret', 'tokens', 'token',
                   'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519'}
 EXCLUDED_EXTENSIONS = {'pem', 'key', 'p12', 'pfx', 'keystore'}
-PUBLIC_EXTENSIONS = SUPPORTED | frozenset({'dwg', 'dxf', 'dgn', 'step', 'stp', 'stl', 'ifc',
-    'xls', 'xlsb', 'xlsm', 'doc', 'ppt', 'pptx', 'rtf', 'odt', 'ods', 'odp',
-    'jpg', 'jpeg', 'png', 'gif', 'bmp', 'tif', 'tiff', 'webp', 'heic', 'svg',
-    'mp3', 'wav', 'flac', 'mp4', 'mov', 'avi', 'mkv', 'zip', 'gz', 'tar', '7z', 'rar',
-    'xml', 'html', 'htm', 'sql', 'sqlite', 'db', 'parquet', 'avro', 'orc', 'log',
-    'yaml', 'yml', 'ini', 'dat', 'bin', 'msg', 'pst', 'mbox'})
+# The profile names a format only when the format table of the specification knows it, so that the first pages and the
+# specification give one file the same label. Credential and key files stay unnamed on the first pages.
+PUBLIC_EXTENSIONS = SUPPORTED | (frozenset(CATEGORY_OF_EXTENSION) - CREDENTIAL_EXTENSIONS)
 SUCCESS = {'ok', 'capped'}
 ERRORS = {'malformed', 'binary', 'timeout', 'dependency_missing', 'io_error', 'changed'}
 LANGUAGE_METHOD = 'py3langid 0.4.0 proposes a language from the first 10000 sampled text characters (normalized model score >=0.90; >=80 alphabetic characters and >=12 words); the proposal counts only when a common-word list or the script of the text confirms it, the same rule as the data format specification, otherwise the file is unknown; dominant document language inference (score is not calibrated probability)'
@@ -107,8 +105,9 @@ def excluded(path):
 
 
 def extension(name):
-    """Public format of a file name: its known lower-case suffix, else 'other'."""
-    suffix = source_extension(name)
+    """Public format of a file name: its known lower-case suffix, else 'other'. A Creo version number (bracket.prt.12) counts
+    as the format before it, as in the specification."""
+    suffix = raw_extension(name)
     return suffix if suffix in PUBLIC_EXTENSIONS else 'other'
 
 
